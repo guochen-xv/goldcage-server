@@ -70,7 +70,7 @@ docker exec -u root "$CONTAINER" bash -c '
       sed -i "s|--no-sandbox|--no-sandbox --enable-smooth-scrolling --enable-gpu-rasterization|g" "$f"
     fi
   done
-  mkdir -p /config/.config/xfce4 /config/.local/share/applications
+  mkdir -p /config/.config/xfce4 /config/.local/share/applications /config/.local/share/xfce4/helpers
   cat > /config/.config/mimeapps.list <<EOF
 [Default Applications]
 x-scheme-handler/http=google-chrome.desktop
@@ -81,8 +81,24 @@ text/html=google-chrome.desktop
 application/xhtml+xml=google-chrome.desktop
 EOF
   cp /config/.config/mimeapps.list /config/.local/share/applications/mimeapps.list
+  cat > /config/.local/share/xfce4/helpers/google-chrome.desktop <<EOF
+[Desktop Entry]
+Version=1.0
+Encoding=UTF-8
+Icon=google-chrome
+Name=Google Chrome
+NoDisplay=true
+StartupNotify=false
+Terminal=false
+Type=X-XFCE-Helper
+X-XFCE-Binaries=google-chrome-stable;google-chrome;
+X-XFCE-Category=WebBrowser
+X-XFCE-Commands=/usr/bin/google-chrome-stable --no-sandbox --enable-smooth-scrolling --enable-gpu-rasterization --lang=en-US --force-webrtc-ip-handling-policy=disable_non_proxied_udp --force-device-scale-factor=2 --password-store=basic
+X-XFCE-CommandsWithParameter=/usr/bin/google-chrome-stable --no-sandbox --enable-smooth-scrolling --enable-gpu-rasterization --lang=en-US --force-webrtc-ip-handling-policy=disable_non_proxied_udp --force-device-scale-factor=2 --password-store=basic "%s"
+EOF
+  cp /config/.local/share/xfce4/helpers/google-chrome.desktop /config/.local/share/xfce4/helpers/custom-WebBrowser.desktop
   printf "WebBrowser=google-chrome\n" > /config/.config/xfce4/helpers.rc
-  chown -R abc:abc /config/.config/mimeapps.list /config/.local/share/applications/mimeapps.list /config/.config/xfce4/helpers.rc
+  chown -R abc:abc /config/.config/mimeapps.list /config/.local/share/applications/mimeapps.list /config/.local/share/xfce4 /config/.config/xfce4/helpers.rc
 ' </dev/null
 
 # 7. Meta official Muse Code CLI (installed as abc user)
