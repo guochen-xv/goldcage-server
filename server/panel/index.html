@@ -141,6 +141,31 @@ main { padding-block: 24px 48px; }
 #toast.error { background: var(--red); }
 #toast.ok { background: #1d5c2e; }
 
+.menu-wrap { position: relative; }
+.menu-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 170px;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-float);
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+}
+.menu-pop button {
+  width: 100%;
+  justify-content: flex-start;
+  border-radius: 10px;
+  background: transparent;
+  padding: 0 12px;
+  min-height: 34px;
+}
+.menu-pop button:hover { background: var(--fill); }
+
 /* 列表区 */
 .section-head {
   display: flex;
@@ -316,10 +341,7 @@ footer {
   <section class="surface hero">
     <div>
       <h2>一键管理你的远端 GoldCage 桌面</h2>
-      <p>可视化配置 SSH 隧道、单 NUMA 物理核绑定、NVIDIA CDI GPU 硬件渲染 / NVENC 编码与 H.264 码率参数；点击「打开桌面」自动建立保活隧道并以独立无边框窗口进入。</p>
-    </div>
-    <div class="row">
-      <button id="btn-add-hero" class="primary">新建服务器配置</button>
+      <p>支持 SSH 密钥免密（Unix Socket）、单 NUMA 核绑定、NVIDIA CDI 硬件渲染与 NVENC 流编码；点击「打开桌面」自动建隧道并免密进入。</p>
     </div>
   </section>
 
@@ -613,15 +635,18 @@ function render() {
             ssh ${esc(p.ssh_host)} → ${targetDesc} &nbsp;|&nbsp; ${esc(p.remote_dir || "未填远端目录")}
           </div>
         </div>
-        <div class="row" style="flex-wrap:wrap;">
+        <div class="row">
           <button class="primary" onclick="openDesktop('${esc(p.id)}',this)">打开桌面</button>
-          <button onclick="doAction('${esc(p.id)}','open',this)">Chrome 窗口</button>
-          ${online
-            ? `<button onclick="doAction('${esc(p.id)}','disconnect',this)">断开隧道</button>`
-            : `<button onclick="doAction('${esc(p.id)}','connect',this)">仅建隧道</button>`}
-          <button onclick="doInspect('${esc(p.id)}',this)">探测远端</button>
-          <button onclick="openYaml('${esc(p.id)}')">生成/同步配置</button>
-          <button onclick="openEdit('${esc(p.id)}')">配置</button>
+          ${online ? `<button onclick="doAction('${esc(p.id)}','disconnect',this)">断开</button>` : ""}
+          <button onclick="openEdit('${esc(p.id)}')">设置</button>
+          <div class="menu-wrap">
+            <button class="ghost" title="更多操作" onclick="toggleMenu(event,'${esc(p.id)}')">⋯</button>
+            <div class="menu-pop" id="menu-${esc(p.id)}" hidden>
+              <button onclick="closeMenus();doInspect('${esc(p.id)}')">探测远端状态 / GPU</button>
+              <button onclick="closeMenus();openYaml('${esc(p.id)}')">同步配置到远端</button>
+              <button onclick="closeMenus();doAction('${esc(p.id)}','open')">改用 Chrome 打开</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -844,8 +869,21 @@ document.getElementById("btn-apply-yaml").addEventListener("click", async (e) =>
   }
 });
 
+function closeMenus() {
+  document.querySelectorAll(".menu-pop").forEach(el => { el.hidden = true; });
+}
+
+function toggleMenu(ev, id) {
+  ev.stopPropagation();
+  const el = document.getElementById("menu-" + id);
+  const wasOpen = el && !el.hidden;
+  closeMenus();
+  if (el && !wasOpen) el.hidden = false;
+}
+
+document.addEventListener("click", closeMenus);
+
 document.getElementById("btn-add").addEventListener("click", () => openEdit(null));
-document.getElementById("btn-add-hero").addEventListener("click", () => openEdit(null));
 document.getElementById("btn-refresh").addEventListener("click", refresh);
 document.getElementById("search").addEventListener("input", render);
 
