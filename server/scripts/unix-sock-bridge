@@ -1,0 +1,94 @@
+#!/lsiopy/bin/python3
+"""
+GoldCage Server Unix Domain Socket Bridge (s6 custom service)
+Exposes container-local Selkies (127.0.0.1:3000) ONLY via a chmod 600 Unix socket
+inside a host chmod 700 directory so OpenSSH StreamLocal forwarding provides
+zero-password, kernel-enforced per-user authentication on multi-user Linux servers.
+"""
+
+import asyncio
+import os
+import signal
+import socket
+import sys
+
+SOCK_PATH = os.environ.get("GOLDCAGE_UNIX_SOCK", "/run-sock/desktop.sock")
+TARGET_HOST = "127.0.0.1"
+TARGET_PORT = int(os.environ.get("GOLDCAGE_TARGET_PORT", "3000"))
+PUID = int(os.environ.get("PUID", "1000"))
+PGID = int(os.environ.get("PGID", "1000"))
+
+
+async def pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+    try:
+        while True:
+            data = await reader.read(65536)
+            if not data:
+                break
+            writer.write(data)
+            await writer.drain()
+    except Exception:
+        pass
+    finally:
+        try:
+            writer.close()
+        except Exception:
+            pass
+
+
+async def handle_client(u_reader: asyncio.StreamReader, u_writer: asyncio.StreamWriter):
+    try:
+        t_reader, t_writer = await asyncio.open_connection(TARGET_HOST, TARGET_PORT)
+        sock = t_writer.get_extra_info("socket")
+        if sock is not None:
+            try:
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except Exception:
+                pass
+    except Exception:
+        try:
+            u_writer.close()
+        except Exception:
+            pass
+        return
+
+    await asyncio.gather(
+        pipe(u_reader, t_writer),
+        pipe(t_reader, u_writer),
+        return_exceptions=True,
+    )
+
+
+async def main():
+    os.makedirs(os.path.dirname(SOCK_PATH), exist_ok=True)
+    if os.path.exists(SOCK_PATH):
+        os.unlink(SOCK_PATH)
+
+    server = await asyncio.start_unix_server(handle_client, path=SOCK_PATH)
+    try:
+        os.chown(SOCK_PATH, PUID, PGID)
+    except PermissionError:
+        pass
+    os.chmod(SOCK_PATH, 0o600)
+    print(f"[unix-sock-bridge] Listening on {SOCK_PATH} (uid={PUID} gid={PGID} mode=0600) -> {TARGET_HOST}:{TARGET_PORT}", flush=True)
+
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:
+            pass
+
+    async with server:
+        await stop.wait()
+
+    if os.path.exists(SOCK_PATH):
+        try:
+            os.unlink(SOCK_PATH)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

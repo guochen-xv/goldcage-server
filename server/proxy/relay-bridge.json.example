@@ -1,0 +1,22 @@
+{
+  "log": { "level": "warn" },
+  "inbounds": [
+    {
+      "type": "mixed",
+      "tag": "docker-bridge-in",
+      "listen": "172.17.0.1",
+      "listen_port": 17891
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "socks",
+      "tag": "host-loopback-proxy",
+      "server": "127.0.0.1",
+      "server_port": 7890
+    }
+  ],
+  "route": {
+    "final": "host-loopback-proxy"
+  }
+}

@@ -31,7 +31,50 @@
 </p>
 
 > [!IMPORTANT]
-> **本方案免费、源码公开。** 作者 **jidouqie**，X / Bilibili / 抖音 / YouTube / 公众号 全网同名 **「吉豆茄」**，欢迎关注。
+> **本方案免费、源码公开。** 原项目作者 **jidouqie**，X / Bilibili / 抖音 / YouTube / 公众号 全网同名 **「吉豆茄」**，原仓库地址：<https://github.com/jidouqie/goldcage>，欢迎关注原作者。
+>
+> **二次开发说明（基于 jidouqie 的 GoldCage 修改）**：本仓库是在 [jidouqie/goldcage](https://github.com/jidouqie/goldcage) 基础上针对 **无头多用户 Linux GPU 服务器部署、高核数 NUMA / NVENC 流畅度调优、Mac 一键独立客户端与多 AI 工具链** 所做的扩展版。本仓库完整保留原作者全部署名及 `LICENSE`（PolyForm Noncommercial 1.0.0）、`LICENSE-NO-AI-TRAINING`、`LICENSE-KEEP-ATTRIBUTION` 全部条款，不代表原作者对本修改版的背书。
+
+---
+
+## 🖥️ 本修改版新增功能（面向无头多用户 Linux 服务器）
+
+在保留原版 GoldCage 全部能力（Docker 隔离、独立代理 Kill-Switch、硬件伪装、防分流泄漏、`box-check`、`hostrun`、macOS/Windows 启动器）的基础上，本仓库新增了以下生产验证过的能力：
+
+| 模块 | 新增文件 | 解决的问题与功能 |
+|---|---|---|
+| **无头多用户 Linux 服务器模板 & SSH 密钥免密** | [`server/compose.server.yaml.example`](server/compose.server.yaml.example)<br>[`server/scripts/unix-sock-bridge`](server/scripts/unix-sock-bridge) | 支持在无桌面环境的共享 Linux GPU 服务器上部署：匹配宿主机 `PUID`/`PGID`/`group_add`、1:1 挂载宿主机共享数据目录；支持 **Unix Domain Socket（`chmod 700` 目录 + `chmod 600` socket）+ OpenSSH StreamLocal 转发**，宿主机**零 TCP 端口暴露**、内核级用户隔离，**有 SSH 免密即桌面免密直连**（亦兼容传统 TCP + HTTP Basic Auth 模式） |
+| **高核数 NUMA + GPU 渲染 / NVENC 调优** | [`server/compose.server.yaml.example`](server/compose.server.yaml.example) | 解决 128–384 核双路 EPYC/Xeon 下 Electron/Chrome 单进程开 400+ 线程跨 NUMA 卡顿问题（单 NUMA 16 物理核 `cpuset`）；切 H.264 CRF + 拥塞控制（`16 Mbps` 起步）替代 2.7K JPEG；支持免 `sudo` NVIDIA CDI 单卡硬件渲染 + NVENC 编码（实测仅占 ~220 MB 显存） |
+| **宿主机回环代理桥接** | [`server/proxy/relay-bridge.json.example`](server/proxy/relay-bridge.json.example)<br>[`server/proxy/sing-box-relay.json.example`](server/proxy/sing-box-relay.json.example) | 宿主机已有 `mihomo`/`clash`（`allow-lan: false`、仅监听 `127.0.0.1`）时，用轻量 `sing-box` sidecar 仅在 Docker 网桥 `172.17.0.1` 桥接，不向校园网/局域网暴露代理，支持前置代理中继落地 VPS + 直连双路测速回退 |
+| **Linux 宿主机 `hostrun` 兼容修复** | [`server/scripts/patch-linux-hostrun.sh`](server/scripts/patch-linux-hostrun.sh) | 支持非 22 端口宿主机 `sshd`；免 `sudo` 安装 Ubuntu 官方静态 `zsh`（`~/.local/bin/zsh`）；修复原版 `hostrun` 在 GNU/Linux 上 `stat -f %z` 触发 `emit` 报错的 bug（优先 `stat -c %s`）；保留宿主机完整 `PATH`，容器内直接调用宿主机 GPU / Conda / `tmux` 后台任务 |
+| **可视化远程服务器控制面板 & Mac 客户端** | [`server/panel/server.py`](server/panel/server.py)<br>[`server/panel/index.html`](server/panel/index.html)<br>[`mac/build-remote-app.sh`](mac/build-remote-app.sh)<br>[`mac/panel.command`](mac/panel.command)<br>[`docs/assets/remote-client-icon.png`](docs/assets/remote-client-icon.png) | 参考原版 GoldCage 暖色调控制面板风格打造的多服务器图形界面（零第三方依赖，纯 Python 3 标准库）：支持可视化增删改 SSH 主机/端口、Basic Auth 密码一键复制、编码器/CRF/码率/单 NUMA 绑核/NVIDIA CDI GPU 透传设置、实时 SSH 探测远端容器与 GPU 状态、一键预览并同步 `compose.custom.yaml` 到远端生效；双击 `mac/panel.command` 即可生成带自定义圆角图标的独立 macOS `.app` |
+| **多 AI 工具链一键装配** | [`server/scripts/install-extra-apps.sh`](server/scripts/install-extra-apps.sh) | 容器内一键补装 ChatGPT / `codex`、Google Antigravity App / `agy`、Orca IDE、Meta 官方 Muse Code CLI（`muse`），统一软链至 `/usr/local/bin`，恢复 Chrome 默认浏览器，同步 `CLAUDE.md` → `AGENTS.md` / `GEMINI.md` |
+| **GeoIP 冷启动超时放宽** | [`mac/lib-instance.sh`](mac/lib-instance.sh) | 将代理出口 GeoIP 探针 `curl` 超时从 `5s` 放宽至 `12s`，降低首次跨境握手误判率 |
+
+### 快速在无头 Linux 服务器上使用
+
+```bash
+# 1. 复制服务器模板与代理桥接模板并填入自己的配置（切勿提交含密码的 .env / json）
+cp server/compose.server.yaml.example compose.custom.yaml
+cp server/proxy/relay-bridge.json.example proxy/relay-bridge.json
+
+# 2. 启动容器（需在 .env 中设置 DESKTOP_USER / DESKTOP_PASS / DESKTOP_PORT）
+docker compose -p goldcage-${USER} \
+  -f compose.yaml -f compose.override.yaml -f compose.custom.yaml up -d
+
+# 3. 接通本机回环 hostrun（免 sudo 适配 Linux 宿主机与自定义 SSH 端口）
+./server/scripts/patch-linux-hostrun.sh \
+  --container goldcage-${USER}-desktop-1 --ssh-port 22 \
+  --map /workspace/code=/path/to/your/workspace
+
+# 4. 在 Mac 上双击 mac/panel.command（或命令行生成独立 App），打开可视化服务器控制面板
+./mac/build-remote-app.sh --name "GoldCage Server"
+open -a "/Applications/GoldCage Server.app"
+```
+
+---
+
+> 以下保留原版 [GoldCage · 金丝笼](https://github.com/jidouqie/goldcage) 完整文档：
 
 ---
 

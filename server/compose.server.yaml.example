@@ -1,0 +1,96 @@
+# Headless Multi-User Linux Server Overlay for GoldCage
+# Copy to repo root as compose.custom.yaml and customize values for your server.
+#
+# Usage:
+#   docker compose -p goldcage-${USER} \
+#     -f compose.yaml -f compose.override.yaml -f compose.custom.yaml up -d
+#
+# Features:
+# - Loopback proxy relay sidecar (bridges docker0 -> host 127.0.0.1 proxy without allow-lan: true)
+# - Matches host user UID/GID + optional shared group_add for clean file permissions
+# - Single-NUMA CPU pinning (cpuset) to prevent 128-384 core EPYC/Xeon thread explosion
+# - H.264 CRF streaming + congestion control for smooth scrolling over SSH/VPN tunnels
+# - HTTP Basic Auth protection for multi-user shared servers
+# - Optional 1:1 shared data volume mounts & optional NVIDIA CDI GPU passthrough
+
+services:
+  # Optional: bridge a host loopback proxy (e.g. mihomo/clash on host 127.0.0.1:7890)
+  # to the Docker bridge IP only, avoiding exposing allow-lan on campus/corporate LANs.
+  relay:
+    image: ghcr.io/sagernet/sing-box:latest
+    network_mode: host
+    volumes:
+      - ./proxy/relay-bridge.json:/etc/sing-box/relay.json:ro
+    command: ["run", "-c", "/etc/sing-box/relay.json"]
+    restart: unless-stopped
+
+  net:
+    depends_on:
+      - relay
+    # Recommended on multi-user servers: do not publish any host TCP port;
+    # expose desktop ONLY via chmod 700 Unix Domain Socket + OpenSSH StreamLocal forwarding.
+    ports: !reset []
+
+  sockbridge:
+    image: goldcage-desktop:latest
+    network_mode: "service:net"
+    depends_on:
+      - net
+    user: "${HOST_PUID:-1000}:${HOST_PGID:-1000}"
+    entrypoint: ["/lsiopy/bin/python3", "/unix-sock-bridge"]
+    environment:
+      PUID: "${HOST_PUID:-1000}"
+      PGID: "${HOST_PGID:-1000}"
+      GOLDCAGE_UNIX_SOCK: "/run-sock/desktop.sock"
+      GOLDCAGE_TARGET_PORT: "3000"
+    volumes:
+      - ./run:/run-sock
+      - ./server/scripts/unix-sock-bridge:/unix-sock-bridge:ro
+    restart: unless-stopped
+
+  desktop:
+    # Optional: after installing extra apps or hostrun patches, commit to a local tag
+    # image: goldcage-desktop:server-apps
+    #
+    # Pin to 16 physical cores on a single NUMA node (check with `lscpu | grep NUMA`).
+    # Prevents Electron/Chrome/llvmpipe from spawning 300+ threads across NUMA nodes.
+    cpuset: "0-15"
+    # Optional: match shared team groups (check with `id -G`)
+    # group_add:
+    #   - "1001"
+    environment:
+      PUID: "${HOST_PUID:-1000}"
+      PGID: "${HOST_PGID:-1000}"
+      LP_NUM_THREADS: "8"
+      OMP_NUM_THREADS: "8"
+      # H.264 CRF streaming + congestion control (15-30x lower bandwidth than JPEG over SSH/VPN)
+      SELKIES_ENCODER: "h264enc"
+      SELKIES_CONGESTION_CONTROL: "true"
+      SELKIES_RATE_CONTROL_MODE: "crf"
+      SELKIES_VIDEO_CRF: "20,10-35"
+      SELKIES_VIDEO_BITRATE: "16000,4000-50000"
+      SELKIES_FRAMERATE: "60,8-120"
+      # With Unix Domain Socket (chmod 700 host dir), SSH key auth replaces Basic Auth.
+      # If using host TCP port instead of Unix Socket, set SELKIES_ENABLE_BASIC_AUTH="true"
+      # and uncomment CUSTOM_USER / PASSWORD below.
+      SELKIES_ENABLE_BASIC_AUTH: "false"
+      CUSTOM_USER: ""
+      PASSWORD: ""
+      # CUSTOM_USER: "${DESKTOP_USER:?Set DESKTOP_USER in .env}"
+      # PASSWORD: "${DESKTOP_PASS:?Set DESKTOP_PASS in .env}"
+      SELKIES_ALLOWED_ORIGINS: "http://127.0.0.1:${DESKTOP_PORT:-13100},http://localhost:${DESKTOP_PORT:-13100},http://127.0.0.1:3200,http://localhost:3200"
+    volumes:
+      # Example 1:1 shared dataset/project mount (same path inside container and on host for hostrun)
+      # - /data/shared:/data/shared
+      - ${CODE_DIR:-./workspace}:/workspace/code
+    # Optional: enable 1 GPU for hardware Chrome/Electron rendering + NVENC via NVIDIA CDI
+    # (no sudo / no dockerd restart required when /var/run/cdi/nvidia.yaml exists; ~220 MB VRAM idle)
+    # Also set DRINODE="/dev/dri/renderD129" (matching your GPU's render node in nvidia.yaml) in environment above.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: cdi
+    #           capabilities: [gpu]
+    #           device_ids:
+    #             - nvidia.com/gpu=0

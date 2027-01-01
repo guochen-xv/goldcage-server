@@ -1029,9 +1029,9 @@ probe_proxy_geoip() {
   f1="$tmpdir/1"; f2="$tmpdir/2"; f3="$tmpdir/3"
 
   if [ -n "$dcid" ] && [ "$(docker inspect -f '{{.State.Running}}' "$dcid" 2>/dev/null)" = "true" ]; then
-    ( dc exec -T desktop curl -fsSL -m 5 https://ipinfo.io/json >"$f1" 2>/dev/null || true ) &
-    ( dc exec -T desktop curl -fsSL -m 5 https://ipwho.is/ >"$f2" 2>/dev/null || true ) &
-    ( dc exec -T desktop curl -fsSL -m 5 https://get.geojs.io/v1/ip/geo.json >"$f3" 2>/dev/null || true ) &
+    ( dc exec -T desktop curl -fsSL -m 12 https://ipinfo.io/json >"$f1" 2>/dev/null || true ) &
+    ( dc exec -T desktop curl -fsSL -m 12 https://ipwho.is/ >"$f2" 2>/dev/null || true ) &
+    ( dc exec -T desktop curl -fsSL -m 12 https://get.geojs.io/v1/ip/geo.json >"$f3" 2>/dev/null || true ) &
     wait
   else
     # 2) 容器未运行时：端口模式直接走宿主机 SOCKS5，独立节点/自定义模式拉起临时 sing-box 桥探测完即销毁
@@ -1047,9 +1047,9 @@ probe_proxy_geoip() {
       rm -rf "$tmpdir"
       return 1
     fi
-    ( curl -fsSL -m 5 --socks5-hostname "$proxy" https://ipinfo.io/json >"$f1" 2>/dev/null || true ) &
-    ( curl -fsSL -m 5 --socks5-hostname "$proxy" https://ipwho.is/ >"$f2" 2>/dev/null || true ) &
-    ( curl -fsSL -m 5 --socks5-hostname "$proxy" https://get.geojs.io/v1/ip/geo.json >"$f3" 2>/dev/null || true ) &
+    ( curl -fsSL -m 12 --socks5-hostname "$proxy" https://ipinfo.io/json >"$f1" 2>/dev/null || true ) &
+    ( curl -fsSL -m 12 --socks5-hostname "$proxy" https://ipwho.is/ >"$f2" 2>/dev/null || true ) &
+    ( curl -fsSL -m 12 --socks5-hostname "$proxy" https://get.geojs.io/v1/ip/geo.json >"$f3" 2>/dev/null || true ) &
     wait
     [ "$started_bridge" = 1 ] && stop_singbox_bridge
   fi
@@ -1652,14 +1652,14 @@ desktop_app_script() {
     "REPO='$2'" \
     'if [ -f "$REPO/.env" ] && [ -f "$REPO/proxy/sing-box.json" ]; then' \
     '  locked="$(grep -E "^BOX_LOCKED_IP=" "$REPO/.env" 2>/dev/null | tail -n1 | cut -d= -f2-)"' \
-    '  raw="$(cd "$REPO" && docker compose exec -T desktop curl -fsSL -m 5 https://ipinfo.io/json 2>/dev/null || true)"' \
+    '  raw="$(cd "$REPO" && docker compose exec -T desktop curl -fsSL -m 12 https://ipinfo.io/json 2>/dev/null || true)"' \
     '  if [ -z "$raw" ]; then' \
     '    ob_type="$(sed -nE "/\"outbounds\"/,/\}/ s/.*\"type\"[[:space:]]*:[[:space:]]*\"([^\"]*)\".*/\1/p" "$REPO/proxy/sing-box.json" | head -n1)"' \
     '    if [ "$ob_type" = "socks" ]; then' \
     '      host="$(sed -nE "/\"outbounds\"/,/\}/ s/.*\"server\"[[:space:]]*:[[:space:]]*\"([^\"]*)\".*/\1/p" "$REPO/proxy/sing-box.json" | head -n1)"' \
     '      port="$(sed -nE "/\"outbounds\"/,/\}/ s/.*\"server_port\"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p" "$REPO/proxy/sing-box.json" | head -n1)"' \
     '      [ -z "$host" ] || [ "$host" = "host.docker.internal" ] && host="127.0.0.1"' \
-    '      raw="$(curl -fsSL -m 5 --socks5-hostname "${host}:${port}" https://ipinfo.io/json 2>/dev/null || true)"' \
+    '      raw="$(curl -fsSL -m 12 --socks5-hostname "${host}:${port}" https://ipinfo.io/json 2>/dev/null || true)"' \
     '    fi' \
     '  fi' \
     '  ip="$(printf "%s\n" "$raw" | sed -nE "s/.*\"ip\"[[:space:]]*:[[:space:]]*\"([^\"]+)\".*/\1/p" | head -n1)"' \

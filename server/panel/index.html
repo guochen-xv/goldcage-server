@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#faf9f5">
+<title>GoldCage Server · 远程服务器控制面板</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #faf9f5;
+  --card: #ffffff;
+  --fill: #f0eee6;
+  --fill-hover: #e6e3d8;
+  --line: #e8e6dc;
+  --control-line: #c9c5b8;
+  --text: #1f1e1d;
+  --muted: #6b6862;
+  --accent: #bb5835;
+  --accent-hover: #a34a2a;
+  --green: #1d7a35;
+  --green-bg: #e9f6ec;
+  --red: #c9000f;
+  --orange: #805500;
+  --orange-bg: #fef6e4;
+  --shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 6px 20px rgb(0 0 0 / 5%);
+  --shadow-float: 0 0 0 1px rgb(0 0 0 / 6%), 0 12px 40px rgb(0 0 0 / 18%);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p, pre { margin: 0; }
+h1, h2, h3, strong { font-weight: 600; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, textarea, select {
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--control-line);
+  border-radius: 10px;
+  accent-color: var(--accent);
+}
+input:not([type=checkbox]):not([type=radio]), select, textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 12px;
+}
+textarea { resize: vertical; min-height: 76px; font-family: var(--mono); font-size: 12px; }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 16px;
+  background: var(--fill);
+  border-color: transparent;
+  border-radius: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms, opacity 120ms;
+}
+button:hover:enabled { background: var(--fill-hover); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.primary { background: var(--accent); color: #fff; font-weight: 600; }
+.primary:hover:enabled { background: var(--accent-hover); }
+.destructive { background: var(--red); color: #fff; font-weight: 600; }
+.destructive:hover:enabled { background: #a8000d; }
+.ghost { background: transparent; color: var(--muted); padding: 0 10px; }
+.ghost:hover:enabled { background: var(--fill); color: var(--text); }
+.mono { font-family: var(--mono); }
+.small { font-size: 12px; }
+.muted { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 8px; }
+.between { justify-content: space-between; }
+.wrap { width: min(1040px, 100% - 48px); margin-inline: auto; }
+.surface { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); }
+
+/* 顶栏 */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgb(250 249 245 / 85%);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid rgb(0 0 0 / 7%);
+}
+.top .wrap { min-height: 60px; display: flex; align-items: center; gap: 12px; }
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #1b2444, #0f172a);
+  display: grid;
+  place-items: center;
+  color: #38bdf8;
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1px rgb(56 189 248 / 35%), 0 2px 8px rgb(0 0 0 / 12%);
+}
+.top-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+main { padding-block: 24px 48px; }
+
+/* Hero */
+.hero {
+  padding: 24px 28px;
+  margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.hero h2 { font-size: 24px; line-height: 1.25; letter-spacing: -0.01em; }
+.hero p { margin-top: 6px; color: var(--muted); font-size: 13px; max-width: 640px; }
+
+/* Toast */
+#toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 50;
+  max-width: 440px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #1f1e1d;
+  color: #fff;
+  font-size: 13px;
+  box-shadow: var(--shadow-float);
+}
+#toast.error { background: var(--red); }
+#toast.ok { background: #1d5c2e; }
+
+/* 列表区 */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.search-box { width: 220px; }
+.search-box input { border-radius: 18px; }
+
+.cards { display: grid; gap: 14px; }
+.card {
+  padding: 20px 24px;
+  display: grid;
+  gap: 14px;
+}
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.card-title { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--fill);
+  color: var(--muted);
+}
+.pill.online { background: var(--green-bg); color: var(--green); }
+.pill.warn { background: var(--orange-bg); color: var(--orange); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.meta-item { font-size: 12px; }
+.meta-item .k { color: var(--muted); display: block; margin-bottom: 2px; }
+.meta-item .v { font-family: var(--mono); color: var(--text); word-break: break-all; }
+
+.remote-box {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 12px;
+  display: grid;
+  gap: 6px;
+}
+.gpu-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.chip {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.empty {
+  text-align: center;
+  padding: 44px 24px;
+  color: var(--muted);
+}
+
+/* Modal */
+dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  border: 0;
+  border-radius: 20px;
+  padding: 0;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+}
+dialog::backdrop { background: rgb(0 0 0 / 32%); backdrop-filter: blur(4px); }
+.dlg-head {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dlg-body {
+  padding: 20px 24px;
+  overflow-y: auto;
+  max-height: calc(100vh - 170px);
+  display: grid;
+  gap: 18px;
+}
+.dlg-foot {
+  padding: 14px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.form-section { display: grid; gap: 10px; }
+.form-section h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.triple { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.field { display: grid; gap: 5px; }
+.field label { font-size: 12px; color: var(--muted); font-weight: 500; }
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  cursor: pointer;
+}
+.check-row input { width: auto; min-height: auto; }
+pre.yaml-preview {
+  background: #1c1b1a;
+  color: #f4f1ea;
+  padding: 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+footer {
+  margin-top: 32px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+@media (max-width: 680px) {
+  .pair, .triple { grid-template-columns: 1fr; }
+  .hero { flex-direction: column; align-items: flex-start; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand-mark">GC</div>
+    <div>
+      <h1 style="font-size:15px;">GoldCage Server</h1>
+      <div class="small muted">远程 Linux GPU 服务器控制面板</div>
+    </div>
+    <div class="top-tools">
+      <button id="btn-refresh">刷新状态</button>
+      <button id="btn-add" class="primary">＋ 添加服务器</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="surface hero">
+    <div>
+      <h2>一键管理你的远端 GoldCage 桌面</h2>
+      <p>可视化配置 SSH 隧道、单 NUMA 物理核绑定、NVIDIA CDI GPU 硬件渲染 / NVENC 编码与 H.264 码率参数；点击「打开桌面」自动建立保活隧道并以独立无边框窗口进入。</p>
+    </div>
+    <div class="row">
+      <button id="btn-add-hero" class="primary">新建服务器配置</button>
+    </div>
+  </section>
+
+  <div class="section-head">
+    <div class="row">
+      <strong style="font-size:15px;">服务器环境</strong>
+      <span id="count" class="pill">0 台</span>
+    </div>
+    <div class="search-box">
+      <input id="search" type="search" placeholder="搜索服务器名称 / 主机...">
+    </div>
+  </div>
+
+  <div id="cards" class="cards"></div>
+
+  <footer>
+    <div>
+      原版项目：<a href="https://github.com/jidouqie/goldcage" target="_blank">GoldCage · 金丝笼</a> · 作者 <strong>jidouqie（吉豆茄）</strong>
+    </div>
+    <div>
+      本面板基于 jidouqie 的 GoldCage 修改（完整保留原作者署名与 PolyForm Noncommercial 1.0.0 协议）
+    </div>
+  </footer>
+</main>
+
+<div id="toast" hidden></div>
+
+<!-- 配置编辑弹窗 -->
+<dialog id="dlg-edit">
+  <div class="dlg-head">
+    <strong id="dlg-title">配置服务器</strong>
+    <button type="button" class="ghost" onclick="closeEdit()">✕</button>
+  </div>
+  <form id="form-edit" class="dlg-body">
+    <input type="hidden" id="f-id">
+
+    <div class="form-section">
+      <h3>1. 连接与端口转发</h3>
+      <div class="pair">
+        <div class="field">
+          <label>服务器名称（显示用）</label>
+          <input id="f-name" required placeholder="例如：实验室 GPU 工作站">
+        </div>
+        <div class="field">
+          <label>SSH 主机别名或 IP（支持 ~/.ssh/config）</label>
+          <input id="f-ssh-host" required placeholder="例如：gpu-server 或 user@10.0.0.10">
+        </div>
+      </div>
+      <div class="triple">
+        <div class="field">
+          <label>SSH 端口（留空读 ssh config）</label>
+          <input id="f-ssh-port" placeholder="留空默认">
+        </div>
+        <div class="field">
+          <label>本地转发端口</label>
+          <input id="f-local-port" type="number" value="13100" required>
+        </div>
+        <div class="field">
+          <label>远端容器桌面端口</label>
+          <input id="f-remote-port" type="number" value="13100" required>
+        </div>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label>认证与转发模式</label>
+          <select id="f-auth-mode">
+            <option value="unix_socket">SSH 密钥免密（Unix Socket · chmod 700 · 推荐）</option>
+            <option value="tcp_basic_auth">TCP 端口 + Basic Auth 账号密码</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>远端 Unix Socket 路径（SSH 免密模式必填）</label>
+          <input id="f-remote-socket" placeholder="例如：/data/user/goldcage/run/desktop.sock">
+        </div>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label>Basic Auth 用户名（仅 TCP 密码模式需要）</label>
+          <input id="f-user" placeholder="例如：alice">
+        </div>
+        <div class="field">
+          <label>Basic Auth 密码（仅 TCP 密码模式需要）</label>
+          <input id="f-pass" type="password" placeholder="SSH 免密模式下可留空">
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h3>2. 远端容器与目录</h3>
+      <div class="triple">
+        <div class="field">
+          <label>远端项目目录</label>
+          <input id="f-remote-dir" placeholder="/data/user/goldcage">
+        </div>
+        <div class="field">
+          <label>Compose 项目名 (-p)</label>
+          <input id="f-project" placeholder="goldcage-user">
+        </div>
+        <div class="field">
+          <label>Desktop 容器名</label>
+          <input id="f-container" placeholder="goldcage-user-desktop-1">
+        </div>
+      </div>
+      <div class="triple">
+        <div class="field">
+          <label>Desktop 镜像（留空用默认构建）</label>
+          <input id="f-image" placeholder="goldcage-desktop:latest">
+        </div>
+        <div class="field">
+          <label>PUID / PGID</label>
+          <div class="row">
+            <input id="f-puid" value="1000" placeholder="PUID">
+            <input id="f-pgid" value="1000" placeholder="PGID">
+          </div>
+        </div>
+        <div class="field">
+          <label>附加 GID（逗号分隔，含 video/render）</label>
+          <input id="f-groups" placeholder="例如：1013,1002,44,109">
+        </div>
+      </div>
+      <div class="field">
+        <label>额外挂载卷（每行一条 host:container，可选）</label>
+        <textarea id="f-mounts" placeholder="/data/shared:/data/shared"></textarea>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h3>3. 画面流畅度、NUMA 与 GPU 加速</h3>
+      <div class="triple">
+        <div class="field">
+          <label>视频编码器</label>
+          <select id="f-encoder">
+            <option value="h264enc">H.264 (h264enc · 推荐 SSH/VPN)</option>
+            <option value="h265enc">H.265 / HEVC (h265enc)</option>
+            <option value="vp8enc">VP8 (vp8enc)</option>
+            <option value="jpeg">JPEG (仅限超高速局域网)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>画质 CRF（越小越清晰，如 20,10-35）</label>
+          <input id="f-crf" value="20,10-35">
+        </div>
+        <div class="field">
+          <label>码率范围 kbps（如 16000,4000-50000）</label>
+          <input id="f-bitrate" value="16000,4000-50000">
+        </div>
+      </div>
+      <div class="triple">
+        <div class="field">
+          <label>帧率范围（如 60,8-120）</label>
+          <input id="f-fps" value="60,8-120">
+        </div>
+        <div class="field">
+          <label>单 NUMA CPU 绑定（cpuset，防多路线程爆炸）</label>
+          <input id="f-cpuset" placeholder="例如：80-95（留空不绑）">
+        </div>
+        <div class="field">
+          <label>拥塞控制 & 代理桥接</label>
+          <div class="row" style="height:36px;">
+            <label class="check-row" style="flex:1;"><input id="f-cc" type="checkbox" checked> 拥塞控制</label>
+            <label class="check-row" style="flex:1;"><input id="f-relay" type="checkbox" checked> Relay 桥</label>
+          </div>
+        </div>
+      </div>
+      <div class="triple">
+        <div class="field">
+          <label>GPU 硬件渲染 + NVENC（NVIDIA CDI）</label>
+          <label class="check-row"><input id="f-gpu-enable" type="checkbox"> 启用单卡 GPU 透传</label>
+        </div>
+        <div class="field">
+          <label>GPU 编号（nvidia.com/gpu=N）</label>
+          <input id="f-gpu-index" type="number" min="0" value="0">
+        </div>
+        <div class="field">
+          <label>DRI 渲染节点（如 /dev/dri/renderD129）</label>
+          <input id="f-drinode" placeholder="/dev/dri/renderD128">
+        </div>
+      </div>
+    </div>
+  </form>
+  <div class="dlg-foot">
+    <div class="row">
+      <button type="button" id="btn-delete" class="destructive" hidden>删除配置</button>
+    </div>
+    <div class="row">
+      <button type="button" onclick="closeEdit()">取消</button>
+      <button type="button" id="btn-save" class="primary">保存配置</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- YAML 预览弹窗 -->
+<dialog id="dlg-yaml">
+  <div class="dlg-head">
+    <strong>compose.custom.yaml 预览</strong>
+    <button type="button" class="ghost" onclick="document.getElementById('dlg-yaml').close()">✕</button>
+  </div>
+  <div class="dlg-body">
+    <p class="small muted">以下配置可直接保存到远端项目目录的 <span class="mono">compose.custom.yaml</span>，或点右下角一键同步到远端并重启 desktop 容器。</p>
+    <pre id="yaml-code" class="yaml-preview"></pre>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" id="btn-copy-yaml">复制 YAML</button>
+    <div class="row">
+      <button type="button" onclick="document.getElementById('dlg-yaml').close()">关闭</button>
+      <button type="button" id="btn-apply-yaml" class="primary">一键应用并重启远端桌面</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const TOKEN = "__GOLDCAGE_TOKEN__";
+let profiles = [];
+let remoteCache = {};
+let activeYamlId = null;
+
+function toast(msg, kind = "") {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = kind;
+  el.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.hidden = true; }, 4200);
+}
+
+async function api(path, body = null) {
+  const opts = {
+    method: body ? "POST" : "GET",
+    headers: { "X-GoldCage-Token": TOKEN }
+  };
+  if (body) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.message || data.error || ("HTTP " + r.status));
+  return data;
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function render() {
+  const q = (document.getElementById("search").value || "").trim().toLowerCase();
+  const list = profiles.filter(p => !q || (p.name || "").toLowerCase().includes(q) || (p.ssh_host || "").toLowerCase().includes(q));
+  document.getElementById("count").textContent = `${list.length} 台`;
+
+  const root = document.getElementById("cards");
+  if (!list.length) {
+    root.innerHTML = `<div class="surface empty">
+      <p style="font-size:15px;color:var(--text);font-weight:600;">还没有配置远程服务器</p>
+      <p style="margin-top:6px;">点击右上角「＋ 添加服务器」，填入 SSH 主机与端口即可一键连接。</p>
+    </div>`;
+    return;
+  }
+
+  root.innerHTML = list.map(p => {
+    const online = !!p._tunnel_ok;
+    const rem = remoteCache[p.id];
+    const gpuBadge = p.gpu_enable ? `GPU ${esc(p.gpu_index ?? 0)} + NVENC` : "纯 CPU";
+    const isUnix = (p.auth_mode || "unix_socket") === "unix_socket";
+    const authBadge = isUnix ? "SSH 免密 (Unix Socket)" : "TCP + Basic Auth";
+    const targetDesc = isUnix ? esc(p.remote_socket || "未填 socket 路径") : `127.0.0.1:${esc(p.remote_port)}`;
+    const remoteHtml = rem ? `
+      <div class="remote-box">
+        <div class="row between">
+          <span><strong>远端实时状态</strong>：${rem.ssh_ok ? esc(rem.container_status) : `<span style="color:var(--red)">${esc(rem.error || 'SSH 探测失败')}</span>`}</span>
+          <span class="mono muted">cpuset=${esc(rem.cpuset)} · enc=${esc(rem.encoder)}</span>
+        </div>
+        ${rem.gpu ? `<div class="mono small" style="color:var(--green)">${esc(rem.gpu)}</div>` : ""}
+        ${(rem.gpus_list && rem.gpus_list.length) ? `<div class="gpu-chips">${rem.gpus_list.map(g => `<span class="chip">GPU ${esc(g)}</span>`).join("")}</div>` : ""}
+      </div>
+    ` : "";
+
+    return `
+    <article class="surface card" data-id="${esc(p.id)}">
+      <div class="card-top">
+        <div>
+          <div class="card-title">
+            <span>${esc(p.name || p.ssh_host)}</span>
+            <span class="pill ${online ? "online" : ""}">
+              <span class="dot"></span>
+              ${online ? `隧道已连接 · 127.0.0.1:${esc(p.local_port)}` : "隧道未连接"}
+            </span>
+            <span class="pill">${esc(p.encoder || "h264enc")} · ${gpuBadge}</span>
+            <span class="pill">${authBadge}</span>
+          </div>
+          <div class="small muted mono" style="margin-top:4px;">
+            ssh ${esc(p.ssh_host)} → ${targetDesc} &nbsp;|&nbsp; ${esc(p.remote_dir || "未填远端目录")}
+          </div>
+        </div>
+        <div class="row" style="flex-wrap:wrap;">
+          <button class="primary" onclick="openDesktop('${esc(p.id)}',this)">打开桌面</button>
+          <button onclick="doAction('${esc(p.id)}','open',this)">Chrome 窗口</button>
+          ${online
+            ? `<button onclick="doAction('${esc(p.id)}','disconnect',this)">断开隧道</button>`
+            : `<button onclick="doAction('${esc(p.id)}','connect',this)">仅建隧道</button>`}
+          <button onclick="doInspect('${esc(p.id)}',this)">探测远端</button>
+          <button onclick="openYaml('${esc(p.id)}')">生成/同步配置</button>
+          <button onclick="openEdit('${esc(p.id)}')">配置</button>
+        </div>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-item"><span class="k">本地独立访问地址</span><span class="v">http://127.0.0.1:${esc(p.local_port)}</span></div>
+        <div class="meta-item"><span class="k">认证方式</span>
+          <span class="v">${isUnix
+            ? "SSH 密钥直连（零密码 · chmod 700）"
+            : `${esc(p.desktop_user || "-")} / ${p.desktop_pass ? "••••••••" : "未存"} ${p.desktop_pass ? `<a href="javascript:void(0)" style="margin-left:6px;font-family:inherit;" onclick="copyPass('${esc(p.id)}')">复制密码</a>` : ""}`}
+          </span>
+        </div>
+        <div class="meta-item"><span class="k">单 NUMA 绑核</span><span class="v">${esc(p.cpuset || "不限")}</span></div>
+        <div class="meta-item"><span class="k">码率 / CRF</span><span class="v">${esc(p.video_bitrate || "16000,4000-50000")} · CRF ${esc(p.video_crf || "20")}</span></div>
+      </div>
+      ${remoteHtml}
+    </article>`;
+  }).join("");
+}
+
+async function refresh() {
+  try {
+    const data = await api("/api/profiles");
+    profiles = data.profiles || [];
+    render();
+  } catch (e) {
+    toast("加载配置失败：" + e.message, "error");
+  }
+}
+
+async function openDesktop(id, btn) {
+  const p = profiles.find(x => x.id === id);
+  if (!p) return;
+  const nativeBridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.openNativeDesktop;
+  if (!nativeBridge) {
+    return doAction(id, "open", btn);
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api("/api/action", { id, action: "connect" });
+    if (!res.ok) {
+      toast(res.message || "隧道建立失败", "error");
+      return;
+    }
+    toast("正在原生窗口打开远程桌面（已自动认证）...", "ok");
+    nativeBridge.postMessage({
+      url: `http://127.0.0.1:${p.local_port}/`,
+      title: `${p.name || p.ssh_host} · GoldCage 远程桌面`,
+      user: p.desktop_user || "",
+      pass: p.desktop_pass || ""
+    });
+    await refresh();
+  } catch (e) {
+    toast(e.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function doAction(id, action, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api("/api/action", { id, action });
+    toast(res.message || "操作完成", res.ok ? "ok" : "error");
+    await refresh();
+  } catch (e) {
+    toast(e.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function doInspect(id, btn) {
+  if (btn) btn.disabled = true;
+  toast("正在通过 SSH 探测远端容器与 GPU 状态...");
+  try {
+    const res = await api("/api/action", { id, action: "inspect" });
+    remoteCache[id] = res.info;
+    render();
+    toast(res.info.ssh_ok ? "远端状态已更新" : ("SSH 探测失败：" + res.info.error), res.info.ssh_ok ? "ok" : "error");
+  } catch (e) {
+    toast(e.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function copyPass(id) {
+  const p = profiles.find(x => x.id === id);
+  if (!p || !p.desktop_pass) return;
+  navigator.clipboard.writeText(p.desktop_pass).then(() => toast("已复制 Basic Auth 密码到剪贴板", "ok"));
+}
+
+async function openYaml(id) {
+  activeYamlId = id;
+  try {
+    const res = await api("/api/action", { id, action: "preview_yaml" });
+    document.getElementById("yaml-code").textContent = res.yaml;
+    document.getElementById("dlg-yaml").showModal();
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+function openEdit(id = null) {
+  const p = id ? profiles.find(x => x.id === id) : null;
+  document.getElementById("dlg-title").textContent = p ? `编辑配置 · ${p.name}` : "添加远程服务器";
+  document.getElementById("f-id").value = p?.id || "";
+  document.getElementById("f-name").value = p?.name || "";
+  document.getElementById("f-ssh-host").value = p?.ssh_host || "";
+  document.getElementById("f-ssh-port").value = p?.ssh_port || "";
+  document.getElementById("f-local-port").value = p?.local_port || 13100;
+  document.getElementById("f-remote-port").value = p?.remote_port || 13100;
+  document.getElementById("f-auth-mode").value = p?.auth_mode || "unix_socket";
+  document.getElementById("f-remote-socket").value = p?.remote_socket || "";
+  document.getElementById("f-user").value = p?.desktop_user || "";
+  document.getElementById("f-pass").value = p?.desktop_pass || "";
+  document.getElementById("f-remote-dir").value = p?.remote_dir || "";
+  document.getElementById("f-project").value = p?.compose_project || "";
+  document.getElementById("f-container").value = p?.container_name || "";
+  document.getElementById("f-image").value = p?.desktop_image || "";
+  document.getElementById("f-puid").value = p?.puid || "1000";
+  document.getElementById("f-pgid").value = p?.pgid || "1000";
+  document.getElementById("f-groups").value = p?.group_add || "";
+  document.getElementById("f-mounts").value = p?.extra_mounts || "";
+  document.getElementById("f-encoder").value = p?.encoder || "h264enc";
+  document.getElementById("f-crf").value = p?.video_crf || "20,10-35";
+  document.getElementById("f-bitrate").value = p?.video_bitrate || "16000,4000-50000";
+  document.getElementById("f-fps").value = p?.framerate || "60,8-120";
+  document.getElementById("f-cpuset").value = p?.cpuset || "";
+  document.getElementById("f-cc").checked = p ? (p.congestion_control !== false) : true;
+  document.getElementById("f-relay").checked = p ? (p.use_relay !== false) : true;
+  document.getElementById("f-gpu-enable").checked = !!p?.gpu_enable;
+  document.getElementById("f-gpu-index").value = p?.gpu_index ?? 0;
+  document.getElementById("f-drinode").value = p?.drinode || "";
+  document.getElementById("btn-delete").hidden = !p;
+  document.getElementById("dlg-edit").showModal();
+}
+
+function closeEdit() {
+  document.getElementById("dlg-edit").close();
+}
+
+document.getElementById("btn-save").addEventListener("click", async () => {
+  const form = document.getElementById("form-edit");
+  if (!form.reportValidity()) return;
+  const profile = {
+    id: document.getElementById("f-id").value || undefined,
+    name: document.getElementById("f-name").value.trim(),
+    ssh_host: document.getElementById("f-ssh-host").value.trim(),
+    ssh_port: document.getElementById("f-ssh-port").value.trim(),
+    local_port: Number(document.getElementById("f-local-port").value) || 13100,
+    remote_port: Number(document.getElementById("f-remote-port").value) || 13100,
+    auth_mode: document.getElementById("f-auth-mode").value,
+    remote_socket: document.getElementById("f-remote-socket").value.trim(),
+    desktop_user: document.getElementById("f-user").value.trim(),
+    desktop_pass: document.getElementById("f-pass").value,
+    remote_dir: document.getElementById("f-remote-dir").value.trim(),
+    compose_project: document.getElementById("f-project").value.trim(),
+    container_name: document.getElementById("f-container").value.trim(),
+    desktop_image: document.getElementById("f-image").value.trim(),
+    puid: document.getElementById("f-puid").value.trim() || "1000",
+    pgid: document.getElementById("f-pgid").value.trim() || "1000",
+    group_add: document.getElementById("f-groups").value.trim(),
+    extra_mounts: document.getElementById("f-mounts").value.trim(),
+    encoder: document.getElementById("f-encoder").value,
+    video_crf: document.getElementById("f-crf").value.trim(),
+    video_bitrate: document.getElementById("f-bitrate").value.trim(),
+    framerate: document.getElementById("f-fps").value.trim(),
+    cpuset: document.getElementById("f-cpuset").value.trim(),
+    congestion_control: document.getElementById("f-cc").checked,
+    use_relay: document.getElementById("f-relay").checked,
+    gpu_enable: document.getElementById("f-gpu-enable").checked,
+    gpu_index: Number(document.getElementById("f-gpu-index").value) || 0,
+    drinode: document.getElementById("f-drinode").value.trim()
+  };
+  try {
+    await api("/api/profiles/save", { profile });
+    closeEdit();
+    toast("配置已保存", "ok");
+    await refresh();
+  } catch (e) {
+    toast("保存失败：" + e.message, "error");
+  }
+});
+
+document.getElementById("btn-delete").addEventListener("click", async () => {
+  const id = document.getElementById("f-id").value;
+  if (!id || !confirm("确定删除这台服务器的本地配置吗？（不会删除远端服务器上的容器或数据）")) return;
+  try {
+    await api("/api/profiles/delete", { id });
+    closeEdit();
+    toast("配置已删除", "ok");
+    await refresh();
+  } catch (e) {
+    toast(e.message, "error");
+  }
+});
+
+document.getElementById("btn-copy-yaml").addEventListener("click", () => {
+  navigator.clipboard.writeText(document.getElementById("yaml-code").textContent)
+    .then(() => toast("已复制 compose.custom.yaml", "ok"));
+});
+
+document.getElementById("btn-apply-yaml").addEventListener("click", async (e) => {
+  if (!activeYamlId) return;
+  const btn = e.target;
+  btn.disabled = true;
+  toast("正在写入远端 compose.custom.yaml 并平滑重启 desktop 容器...");
+  try {
+    const res = await api("/api/action", { id: activeYamlId, action: "apply_remote" });
+    toast(res.message, res.ok ? "ok" : "error");
+    if (res.ok) {
+      document.getElementById("dlg-yaml").close();
+      await doInspect(activeYamlId);
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-add").addEventListener("click", () => openEdit(null));
+document.getElementById("btn-add-hero").addEventListener("click", () => openEdit(null));
+document.getElementById("btn-refresh").addEventListener("click", refresh);
+document.getElementById("search").addEventListener("input", render);
+
+refresh();
+</script>
+</body>
+</html>
