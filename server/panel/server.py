@@ -381,6 +381,7 @@ def render_compose_yaml(profile: dict) -> str:
     if gpu_enable and drinode:
         lines.append(f'      DRINODE: "{drinode}"')
     lines += [
+        '      SELKIES_WAYLAND: "true"',
         f'      SELKIES_ENCODER: "{encoder}"',
         f'      SELKIES_CONGESTION_CONTROL: "{cc}"',
         '      SELKIES_RATE_CONTROL_MODE: "crf"',

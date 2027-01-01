@@ -63,6 +63,9 @@ services:
       PGID: "${HOST_PGID:-1000}"
       LP_NUM_THREADS: "8"
       OMP_NUM_THREADS: "8"
+      # Wayland backend enables native pixel-smooth Mac trackpad scrolling (finger_scroll)
+      # and zero-copy Wayland -> NVENC capture on GPU
+      SELKIES_WAYLAND: "true"
       # H.264 CRF streaming + congestion control (15-30x lower bandwidth than JPEG over SSH/VPN)
       SELKIES_ENCODER: "h264enc"
       SELKIES_CONGESTION_CONTROL: "true"
